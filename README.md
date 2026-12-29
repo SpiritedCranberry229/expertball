@@ -137,3 +137,8 @@ La configurazione personale resta al suo posto.
 ```bash
 python3 -m pytest tests
 ```
+
+## Licenza
+
+Il codice di Expertball è distribuito con [licenza MIT](LICENSE). PyQt6, usato
+dall'interfaccia e installato a parte, ha una licenza propria (GPL 3 o commerciale).
