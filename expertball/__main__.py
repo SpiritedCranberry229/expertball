@@ -2,16 +2,21 @@ import argparse
 import json
 import sys
 
-from . import __version__
+from . import __version__, config, i18n
+from .i18n import _
 
 
 def main():
+    try:
+        i18n.set_language(config.load()["language"])
+    except (config.ConfigError, OSError):
+        pass    # the command itself reports it, in the default language
     parser = argparse.ArgumentParser(
-        prog="expertball", description="Configuratore per Kensington Expert Mouse")
+        prog="expertball", description=_("Configuration tool for the Kensington Expert Mouse"))
     parser.add_argument("--version", action="version", version=__version__)
     parser.add_argument("command", nargs="?", default="gui",
                         choices=["gui", "daemon", "status", "reload", "pause", "resume", "quit"],
-                        help="gui (predefinito), daemon, oppure un comando per il servizio")
+                        help=_("gui (default), daemon, or a command for the service"))
     command = parser.parse_args().command
     if command == "gui":
         from .gui import main as run
@@ -23,7 +28,8 @@ def main():
     try:
         print(json.dumps(ipc.request(command), indent=2, ensure_ascii=False))
     except OSError as exc:
-        print(f"expertball: servizio non raggiungibile ({exc})", file=sys.stderr)
+        print(_("expertball: cannot reach the service ({error})").format(error=exc),
+              file=sys.stderr)
         return 1
     return 0
 

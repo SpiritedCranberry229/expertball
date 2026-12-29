@@ -1,7 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Expertball (servizio)
-Comment=Applica le impostazioni della trackball
+Name=Expertball (service)
+Name[it]=Expertball (servizio)
+Comment=Apply the trackball settings
+Comment[it]=Applica le impostazioni della trackball
 Exec=expertball daemon
 Icon=expertball
 NoDisplay=true

@@ -1,47 +1,44 @@
 # Expertball
 
-Configuratore per la trackball **Kensington Expert Mouse** su Linux: pulsanti, coppie di
-pulsanti, puntatore e ghiera, con un'interfaccia grafica in italiano. Prende spunto da
-KensingtonWorks, che non esiste per Linux.
+**English** · [Italiano](README.it.md)
 
-*A Linux configuration tool for the Kensington Expert Mouse trackball: button remapping,
-two-button chords, pointer and scroll ring settings. The interface is in Italian.*
+A configuration tool for the **Kensington Expert Mouse** trackball on Linux: buttons, two-button
+presses, pointer and scroll ring, with a graphical interface in English and Italian. It is
+inspired by KensingtonWorks, which is not available for Linux.
 
-![Finestra di Expertball: il disegno della trackball e l'azione assegnata ai due pulsanti in alto](docs/schermata.png)
+![The Expertball window: a picture of the trackball and the action assigned to the top two buttons](docs/screenshot.png)
 
 > [!NOTE]
-> **Questo progetto è vibecoded**: codice, test e documentazione sono stati scritti da
-> un'intelligenza artificiale (Claude) su indicazioni di una persona. Il programma legge i
-> dispositivi di input e simula mouse e tastiera: dai un'occhiata al codice prima di
-> installarlo.
+> **This project is vibecoded**: the code, tests and documentation were written by an AI
+> (Claude) under a person's direction. The program reads input devices and simulates a mouse
+> and keyboard, so take a look at the code before installing it.
 
-Progetto indipendente, non affiliato a Kensington. Kensington, Expert Mouse e KensingtonWorks
-sono marchi dei rispettivi proprietari.
+This is an independent project, not affiliated with Kensington. Kensington, Expert Mouse and
+KensingtonWorks are trademarks of their respective owners.
 
-## Funzioni
+## Features
 
-- **Pulsanti:** un'azione a scelta per ciascuno dei 4 pulsanti e per 4 coppie premute
-  insieme. Clic, doppio clic, blocco trascinamento, scorciatoie, testi pronti, programmi,
-  siti, comandi multimediali.
-- **Puntatore:** velocità, accelerazione, modalità lenta di precisione, movimento su un solo
-  asse, scorrimento con la sfera.
-- **Ghiera:** velocità, direzione e inerzia; scorrimento verticale o orizzontale, zoom, volume.
-- **Profili** diversi per applicazione, importazione ed esportazione.
+- **Buttons:** choose an action for each of the 4 buttons and for 4 pairs pressed together.
+  Clicks, double click, drag lock, shortcuts, text snippets, programs, websites, media keys.
+- **Pointer:** speed, acceleration, slow precision mode, single-axis movement, scrolling with
+  the ball.
+- **Ring:** speed, direction and inertia; vertical or horizontal scrolling, zoom, volume.
+- **Profiles** for each application, with import and export.
 
-## Dispositivi
+## Devices
 
-| Modello | ID |
+| Model | ID |
 |---|---|
-| Expert Mouse con cavo | `047d:1020` |
-| Expert Mouse Wireless, ricevitore USB | `047d:8018` |
+| Expert Mouse, wired | `047d:1020` |
+| Expert Mouse Wireless, USB receiver | `047d:8018` |
 | Expert Mouse Wireless, Bluetooth | `047d:8019` |
 
-Viene accettato anche ogni altro dispositivo Kensington con «Expert» nel nome.
+Any other Kensington device with “Expert” in its name is accepted too.
 
-## Installazione
+## Installation
 
-Servono Python 3.10 o successivo, python-evdev e PyQt6. Lo script installa i due pacchetti con
-apt, dnf, pacman o zypper, se mancano.
+You need Python 3.10 or later, python-evdev and PyQt6. If the two packages are missing, the
+script installs them with apt, dnf, pacman or zypper.
 
 ```bash
 git clone https://github.com/SpiritedCranberry229/expertball.git
@@ -51,20 +48,21 @@ git clone https://github.com/SpiritedCranberry229/expertball.git
 sudo ./expertball/install.sh
 ```
 
-Esci e rientra nella sessione, poi apri **Expertball** dal menu.
+Log out and back in, then open **Expertball** from the menu. To change the language, go to
+*General → Language / Lingua*.
 
-Pacchetti facoltativi: `xclip` (X11) o `wl-clipboard` (Wayland) per inserire testi; `xprop` per
-i profili per applicazione su X11.
+Optional packages: `xclip` (X11) or `wl-clipboard` (Wayland) to insert text snippets; `xprop` for
+application profiles on X11.
 
-Se usi già input-remapper o un programma simile sulla stessa trackball, disattivalo: solo uno
-alla volta può controllare il dispositivo.
+If you already use input-remapper or a similar program on the same trackball, turn it off: only
+one program at a time can control the device.
 
-### Avvio automatico
+### Starting automatically
 
-Il servizio usa l'autostart XDG, letto da GNOME, KDE, XFCE e altri desktop. I window manager
-leggeri di solito lo ignorano: in quel caso avvia tu il servizio.
+The service uses XDG autostart, which GNOME, KDE, XFCE and other desktops read. Lightweight window
+managers usually ignore it, so there you need to start the service yourself.
 
-Su Debian e derivate, con X11, aggiungi a `~/.xsessionrc`:
+On Debian and its derivatives, with X11, add this to `~/.xsessionrc`:
 
 ```sh
 (
@@ -75,70 +73,72 @@ Su Debian e derivate, con X11, aggiungi a `~/.xsessionrc`:
 ) >"$HOME/.expertball.log" 2>&1 &
 ```
 
-Con `startx` e un `~/.xinitrc` personale, metti le stesse righe lì, prima dell'`exec` finale.
-Con Sway o Hyprland, avvia `expertball daemon` dalla configurazione del compositor.
+If you use `startx` with your own `~/.xinitrc`, put the same lines there, before the final `exec`.
+On Sway or Hyprland, start `expertball daemon` from the compositor's configuration.
 
-## Uso
+## Usage
 
-Scegli un pulsante nel disegno e assegna l'azione. I cerchi «1+2» riguardano due pulsanti
-premuti insieme. Le modifiche si salvano e si applicano subito, e il servizio resta attivo anche
-a finestra chiusa.
+Choose a button in the picture and assign an action. The “1+2” circles stand for two buttons
+pressed together. Changes are saved and applied right away, and the service keeps running after
+you close the window.
 
-| Comando | Effetto |
+| Command | Effect |
 |---|---|
-| `expertball` | apre la finestra |
-| `expertball status` | mostra lo stato del servizio |
-| `expertball pause` / `resume` | sospende / riprende |
-| `expertball reload` | rilegge la configurazione |
-| `expertball quit` | chiude il servizio |
-| `expertball daemon` | avvia il servizio nel terminale |
+| `expertball` | opens the window |
+| `expertball status` | shows the state of the service |
+| `expertball pause` / `resume` | pauses / resumes |
+| `expertball reload` | reads the configuration again |
+| `expertball quit` | stops the service |
+| `expertball daemon` | runs the service in the terminal |
 
-La configurazione è in `~/.config/expertball/config.json`.
+The configuration is in `~/.config/expertball/config.json`.
 
-## Problemi comuni
+## Troubleshooting
 
-- **Pulsanti scambiati:** *Generale → Riconosci i pulsanti…*
-- **«Senza permesso di lettura» o errore su `/dev/uinput`:** esegui `install.sh`, poi esci e
-  rientra nella sessione.
-- **Il servizio non parte da solo:** vedi [Avvio automatico](#avvio-automatico).
-- **Altro:** esegui `expertball quit`, poi `expertball daemon` in un terminale e leggi i messaggi.
+- **The buttons are mixed up:** *General → Identify buttons…*
+- **“Without permission to read it”, or an error about `/dev/uinput`:** run `install.sh`, then
+  log out and back in.
+- **The service does not start by itself:** see [Starting automatically](#starting-automatically).
+- **Anything else:** run `expertball quit`, then `expertball daemon` in a terminal, and read the
+  messages.
 
-Se il servizio si chiude o si blocca, la trackball torna al comportamento standard.
+If the service stops or crashes, the trackball goes back to its standard behaviour.
 
-## Limiti
+## Limitations
 
-- I profili per applicazione sono previsti per X11, Sway e Hyprland. Con GNOME e KDE su Wayland
-  vale solo il profilo generale.
-- I testi passano dagli appunti: un'immagine presente negli appunti va persa.
-- Testi e comandi sono salvati in chiaro: non usarli per le password.
-- La regola udev permette ai programmi dell'utente collegato di simulare tastiera e mouse
-  tramite `/dev/uinput`. È necessaria al funzionamento, ma è un permesso ampio.
-- Il servizio è stato provato con dispositivi simulati su un kernel Ubuntu, la finestra su X11.
-  Wayland e Bluetooth non sono ancora stati provati.
+- Application profiles are meant for X11, Sway and Hyprland. On GNOME and KDE with Wayland, only
+  the general profile applies.
+- Text snippets go through the clipboard: an image held in the clipboard is lost.
+- Snippets and commands are stored unencrypted: do not use them for passwords.
+- The udev rule lets programs run by the logged-in user simulate a keyboard and mouse through
+  `/dev/uinput`. Expertball needs it, but it is a broad permission.
+- The service was tested with simulated devices on an Ubuntu kernel, and the window on X11.
+  Wayland and Bluetooth have not been tested yet.
 
-## Disinstallazione
+## Uninstalling
 
 ```bash
 sudo ./expertball/uninstall.sh
 ```
 
-La configurazione personale resta al suo posto.
+Your personal configuration is kept.
 
-## Sviluppo
+## Development
 
-| File | Contenuto |
+| File | Contents |
 |---|---|
-| `expertball/engine.py` | tutta la logica, senza I/O |
-| `expertball/daemon.py` | lettura evdev, scrittura uinput, socket di controllo |
-| `expertball/gui.py` | finestra PyQt6 |
-| `expertball/windows.py` | finestra attiva su X11, Sway e Hyprland |
-| `expertball/config.py` | valori predefiniti, validazione, salvataggio |
+| `expertball/engine.py` | all the logic, with no I/O |
+| `expertball/daemon.py` | evdev input, uinput output, control socket |
+| `expertball/gui.py` | PyQt6 window |
+| `expertball/windows.py` | active window on X11, Sway and Hyprland |
+| `expertball/i18n.py` | translations: English texts are the keys |
+| `expertball/config.py` | defaults, validation, saving |
 
 ```bash
 python3 -m pytest tests
 ```
 
-## Licenza
+## License
 
-Il codice di Expertball è distribuito con [licenza MIT](LICENSE). PyQt6, usato
-dall'interfaccia e installato a parte, ha una licenza propria (GPL 3 o commerciale).
+Expertball's code is released under the [MIT License](LICENSE). PyQt6, which the interface uses and
+which is installed separately, has its own license (GPL 3 or commercial).

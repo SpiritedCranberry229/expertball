@@ -17,8 +17,9 @@ import evdev
 from evdev import ecodes as e
 
 from . import config as cfg
-from . import ipc, windows
+from . import i18n, ipc, windows
 from .engine import DETENT, Engine
+from .i18n import _
 
 VENDOR = 0x047D
 PRODUCTS = {0x1020, 0x8018, 0x8019}     # wired, USB receiver, Bluetooth
@@ -155,9 +156,10 @@ class Daemon:
         try:
             config = cfg.load()
         except (cfg.ConfigError, OSError) as exc:
-            log("configurazione ignorata:", exc)
+            log(_("configuration ignored:"), exc)
             self.config_error = str(exc)
             config = cfg.default_config()
+        i18n.set_language(config["language"])
         self.out = Output()
         self.engine = Engine(self.out, config, self.run_action, self.broadcast)
         self.wake_r, self.wake_w = os.pipe()
@@ -176,7 +178,7 @@ class Daemon:
         try:
             fcntl.flock(self.lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            raise SystemExit("expertball: il servizio è già in esecuzione")
+            raise SystemExit(_("expertball: the service is already running"))
         if os.path.exists(path):
             os.unlink(path)
         self.server = socket.socket(socket.AF_UNIX)
@@ -208,10 +210,10 @@ class Daemon:
     def _watch_windows(self):
         try:
             self.watcher(lambda app: self.post(lambda: self._set_app(app)))
-            reason = "terminato"
+            reason = _("finished")
         except Exception as exc:
             reason = exc
-        log("rilevamento della finestra attiva non disponibile:", reason)
+        log(_("active window tracking unavailable:"), reason)
         self.post(self._watcher_ended)
 
     def _watcher_ended(self):
@@ -284,7 +286,7 @@ class Daemon:
             device = evdev.InputDevice(path)
         except OSError:
             return False
-        log("collegato:", device.name, path)
+        log(_("connected:"), device.name, path)
         self.sources[path] = Source(device)
         self.selector.register(device.fd, selectors.EVENT_READ, lambda: self._on_device(path))
         return True
@@ -308,7 +310,7 @@ class Daemon:
             source.device.close()
         except OSError:
             pass
-        log("scollegato:", path)
+        log(_("disconnected:"), path)
         self.broadcast(self.status())
 
     def _on_device(self, path):
@@ -412,7 +414,9 @@ class Daemon:
             client.subscribed = True
         elif command == "reload":
             try:
-                self.engine.set_config(cfg.load())
+                config = cfg.load()
+                i18n.set_language(config["language"])
+                self.engine.set_config(config)
                 self.config_error = None
             except (cfg.ConfigError, OSError) as exc:
                 self.config_error = str(exc)
@@ -425,7 +429,7 @@ class Daemon:
         elif command == "quit":
             self.running = False
         elif command != "status":
-            return {"event": "error", "error": "comando sconosciuto"}
+            return {"event": "error", "error": _("unknown command")}
         return self.status()
 
     # --- actions that need the desktop ----------------------------------------
@@ -447,7 +451,7 @@ class Daemon:
             process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, start_new_session=True,
                                        cwd=os.path.expanduser("~"))
         except OSError as exc:
-            log("avvio non riuscito:", exc)
+            log(_("could not start:"), exc)
             return
         threading.Thread(target=process.wait, daemon=True).start()
 
@@ -460,7 +464,7 @@ class Daemon:
             copy = ["xclip", "-selection", "clipboard"]
             read = copy + ["-o", "-t", "UTF8_STRING"]
         else:
-            log("per i testi serve wl-clipboard (Wayland) o xclip (X11)")
+            log(_("text snippets need wl-clipboard (Wayland) or xclip (X11)"))
             return
 
         def put(data):
@@ -480,15 +484,15 @@ class Daemon:
                 if old.returncode == 0:
                     put(old.stdout)
             except (OSError, subprocess.SubprocessError) as exc:
-                log("inserimento del testo non riuscito:", exc)
+                log(_("could not insert the text:"), exc)
 
 
 def main():
     try:
         daemon = Daemon()
     except (evdev.UInputError, OSError) as exc:
-        log("impossibile creare il dispositivo virtuale:", exc)
-        log("controlla che le regole udev siano installate e rientra nella sessione")
+        log(_("cannot create the virtual device:"), exc)
+        log(_("check that the udev rules are installed, then log out and back in"))
         return 1
 
     def stop(*_):

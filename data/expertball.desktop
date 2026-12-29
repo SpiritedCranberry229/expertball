@@ -1,7 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=Expertball
-Comment=Configura la trackball Kensington Expert Mouse
+Comment=Configure the Kensington Expert Mouse trackball
+Comment[it]=Configura la trackball Kensington Expert Mouse
 Exec=expertball
 Icon=expertball
 Categories=Settings;HardwareSettings;Qt;

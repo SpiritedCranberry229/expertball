@@ -1,2 +1,2 @@
-"""Expertball: configuratore per Kensington Expert Mouse su Linux."""
-__version__ = "0.1.1"
+"""Expertball: Kensington Expert Mouse configuration for Linux."""
+__version__ = "0.2.0"

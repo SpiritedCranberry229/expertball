@@ -1,11 +1,11 @@
 #!/bin/sh
-# Installa Expertball per tutti gli utenti. Uso: sudo ./install.sh
+# Install Expertball for all users. Usage: sudo ./install.sh
 set -eu
-[ "$(id -u)" -eq 0 ] || { echo "Esegui: sudo ./install.sh" >&2; exit 1; }
+[ "$(id -u)" -eq 0 ] || { echo "Run: sudo ./install.sh" >&2; exit 1; }
 cd "$(dirname "$0")"
 
 if ! /usr/bin/python3 -c 'import evdev, PyQt6.QtWidgets' 2>/dev/null; then
-    echo "Installo le dipendenze…"
+    echo "Installing dependencies…"
     if command -v apt-get >/dev/null; then
         apt-get update && apt-get install -y python3-evdev python3-pyqt6
     elif command -v dnf >/dev/null; then
@@ -15,7 +15,7 @@ if ! /usr/bin/python3 -c 'import evdev, PyQt6.QtWidgets' 2>/dev/null; then
     elif command -v zypper >/dev/null; then
         zypper install -y python3-evdev python3-PyQt6
     else
-        echo "Installa python-evdev e PyQt6, poi riprova." >&2; exit 1
+        echo "Install python-evdev and PyQt6, then try again." >&2; exit 1
     fi
 fi
 
@@ -42,8 +42,8 @@ if command -v udevadm >/dev/null; then
     udevadm trigger --subsystem-match=input --subsystem-match=misc || true
 fi
 
-echo "Fatto. Esci e rientra nella sessione, poi apri «Expertball» dal menu."
+echo "Done. Log out and back in, then open Expertball from the menu."
 command -v xclip >/dev/null || command -v wl-copy >/dev/null ||
-    echo "Per inserire testi installa anche xclip (X11) o wl-clipboard (Wayland)."
+    echo "To insert text snippets, also install xclip (X11) or wl-clipboard (Wayland)."
 command -v xprop >/dev/null ||
-    echo "Per i profili per applicazione su X11 installa xprop (pacchetto x11-utils, xprop o xorg-xprop)."
+    echo "For application profiles on X11, install xprop (package x11-utils, xprop or xorg-xprop)."

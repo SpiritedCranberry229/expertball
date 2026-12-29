@@ -5,6 +5,8 @@ import json
 import os
 import tempfile
 
+from .i18n import _, LANGUAGES
+
 BUTTONS = ("tl", "tr", "bl", "br")
 CHORDS = {
     "top": ("tl", "tr"),
@@ -21,7 +23,7 @@ ACCELS = ("none", "low", "medium", "high")
 DEFAULT_CALIBRATION = {"272": "bl", "273": "br", "274": "tl", "275": "tr"}
 
 DEFAULT_PROFILE = {
-    "name": "Tutte le applicazioni",
+    "name": "All applications",
     "match": [],
     "buttons": {
         "tl": {"type": "mouse", "button": "middle"},
@@ -36,6 +38,7 @@ DEFAULT_PROFILE = {
 
 DEFAULT_CONFIG = {
     "version": 1,
+    "language": "en",
     "chord_ms": 50,
     "calibration": DEFAULT_CALIBRATION,
     "profiles": [DEFAULT_PROFILE],
@@ -57,29 +60,29 @@ def config_path():
 
 def _dict(value, what):
     if not isinstance(value, dict):
-        raise ConfigError(f"{what}: atteso un oggetto")
+        raise ConfigError(_("{what}: expected an object").format(what=what))
     return value
 
 
 def _number(value, low, high, what):
     if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value:
-        raise ConfigError(f"{what}: atteso un numero")
+        raise ConfigError(_("{what}: expected a number").format(what=what))
     return min(high, max(low, value))
 
 
 def _choice(value, choices, what):
     if value not in choices:
-        raise ConfigError(f"{what}: valore non valido {value!r}")
+        raise ConfigError(_("{what}: invalid value {value!r}").format(what=what, value=value))
     return value
 
 
 def _string(value, what):
     if not isinstance(value, str):
-        raise ConfigError(f"{what}: atteso un testo")
+        raise ConfigError(_("{what}: expected text").format(what=what))
     return value
 
 
-def normalize_action(action, what="azione"):
+def normalize_action(action, what="action"):
     kind = _dict(action, what).get("type")
     if kind in ("none", "drag_lock"):
         return {"type": kind}
@@ -92,7 +95,7 @@ def normalize_action(action, what="azione"):
         keys = action.get("keys", [])
         if not isinstance(keys, list) or not all(
                 isinstance(k, str) and k.startswith("KEY_") for k in keys):
-            raise ConfigError(f"{what}: elenco di tasti non valido")
+            raise ConfigError(_("{what}: invalid key list").format(what=what))
         return {"type": kind, "keys": keys}
     if kind == "text":
         return {"type": kind, "text": _string(action.get("text", ""), what),
@@ -106,52 +109,53 @@ def normalize_action(action, what="azione"):
     if kind == "ring":
         return {"type": kind, "toggle": bool(action.get("toggle", False)),
                 "mode": _choice(action.get("mode", "horizontal"), RING_MODES, what)}
-    raise ConfigError(f"{what}: tipo sconosciuto {kind!r}")
+    raise ConfigError(_("{what}: unknown type {value!r}").format(what=what, value=kind))
 
 
 def normalize_profile(raw):
-    raw = _dict(raw, "profilo")
+    raw = _dict(raw, _("profile"))
     base = DEFAULT_PROFILE
     match = raw.get("match", [])
     if not isinstance(match, list) or not all(isinstance(m, str) for m in match):
-        raise ConfigError("profilo: elenco delle applicazioni non valido")
+        raise ConfigError(_("profile: invalid application list"))
     buttons = _dict(raw.get("buttons", {}), "buttons")
     chords = _dict(raw.get("chords", {}), "chords")
     pointer = {**base["pointer"], **_dict(raw.get("pointer", {}), "pointer")}
     ring = {**base["ring"], **_dict(raw.get("ring", {}), "ring")}
     return {
-        "name": _string(raw.get("name", base["name"]), "nome del profilo"),
+        "name": _string(raw.get("name", base["name"]), _("profile name")),
         "match": list(match),
         "buttons": {b: normalize_action(buttons.get(b, base["buttons"][b]), b)
                     for b in BUTTONS},
         "chords": {c: normalize_action(chords.get(c, {"type": "none"}), c)
                    for c in CHORDS},
         "pointer": {
-            "speed": _number(pointer["speed"], 0.1, 5.0, "velocità del puntatore"),
-            "accel": _choice(pointer["accel"], ACCELS, "accelerazione"),
-            "slow_factor": _number(pointer["slow_factor"], 0.05, 1.0, "rallentamento"),
+            "speed": _number(pointer["speed"], 0.1, 5.0, _("pointer speed")),
+            "accel": _choice(pointer["accel"], ACCELS, _("acceleration")),
+            "slow_factor": _number(pointer["slow_factor"], 0.05, 1.0, _("slowdown")),
         },
         "ring": {
-            "mode": _choice(ring["mode"], RING_MODES, "ghiera"),
-            "speed": _number(ring["speed"], 0.1, 10.0, "velocità della ghiera"),
+            "mode": _choice(ring["mode"], RING_MODES, _("ring")),
+            "speed": _number(ring["speed"], 0.1, 10.0, _("ring speed")),
             "invert": bool(ring["invert"]),
-            "inertia": _number(ring["inertia"], 0, 100, "inerzia"),
+            "inertia": _number(ring["inertia"], 0, 100, _("inertia")),
         },
     }
 
 
 def normalize(raw):
-    raw = _dict(raw, "configurazione")
-    calibration = _dict(raw.get("calibration", DEFAULT_CALIBRATION), "calibrazione")
+    raw = _dict(raw, _("configuration"))
+    calibration = _dict(raw.get("calibration", DEFAULT_CALIBRATION), _("calibration"))
     if not all(isinstance(k, str) and k.isdigit() and v in BUTTONS
                for k, v in calibration.items()) \
             or sorted(calibration.values()) != sorted(BUTTONS):
-        raise ConfigError("calibrazione non valida")
+        raise ConfigError(_("invalid calibration"))
     profiles = raw.get("profiles", [DEFAULT_PROFILE])
     if not isinstance(profiles, list) or not profiles:
-        raise ConfigError("serve almeno un profilo")
+        raise ConfigError(_("at least one profile is required"))
     return {
         "version": 1,
+        "language": _choice(raw.get("language", "en"), LANGUAGES, _("language")),
         "chord_ms": _number(raw.get("chord_ms", 50), 10, 300, "chord_ms"),
         "calibration": dict(calibration),
         "profiles": [normalize_profile(p) for p in profiles],
@@ -166,7 +170,7 @@ def load(path=None):
     except FileNotFoundError:
         return default_config()
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-        raise ConfigError(f"JSON non valido: {exc}") from exc
+        raise ConfigError(_("invalid JSON: {error}").format(error=exc)) from exc
     return normalize(raw)
 
 

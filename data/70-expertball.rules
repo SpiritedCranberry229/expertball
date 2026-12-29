@@ -1,6 +1,6 @@
-# Accesso per l'utente della sessione attiva (uaccess). Il numero deve restare < 73.
+# Access for the user of the active session (uaccess). The number must stay below 73.
 KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"
 
-# Expert Mouse: cavo, ricevitore USB, Bluetooth, e altri modelli riconosciuti dal nome
+# Expert Mouse: wired, USB receiver, Bluetooth, and other models matched by name
 SUBSYSTEM=="input", KERNEL=="event*", ATTRS{id/vendor}=="047d", ATTRS{id/product}=="1020|8018|8019", TAG+="uaccess"
 SUBSYSTEM=="input", KERNEL=="event*", ATTRS{id/vendor}=="047d", ATTRS{name}=="*[Ee]xpert*", TAG+="uaccess"

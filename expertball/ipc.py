@@ -3,6 +3,8 @@ import json
 import os
 import socket
 
+from .i18n import _
+
 
 def socket_path():
     base = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
@@ -21,5 +23,5 @@ def request(command, timeout=2.0, **extra):
         sock.sendall(encode({"cmd": command, **extra}))
         line = sock.makefile("rb").readline()
         if not line:
-            raise OSError("il servizio ha chiuso la connessione")
+            raise OSError(_("the service closed the connection"))
         return json.loads(line)

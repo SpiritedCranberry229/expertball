@@ -7,7 +7,8 @@ import subprocess
 import sys
 
 from evdev import ecodes
-from PyQt6.QtCore import QEvent, QPointF, QRectF, QSocketNotifier, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import (QEvent, QLibraryInfo, QPointF, QRectF, QSocketNotifier, Qt, QTimer,
+                          QTranslator, pyqtSignal)
 from PyQt6.QtGui import (QBrush, QColor, QIcon, QPainter, QPainterPath, QPalette, QPen,
                          QRadialGradient)
 from PyQt6.QtWidgets import (
@@ -15,14 +16,15 @@ from PyQt6.QtWidgets import (
     QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QMainWindow, QMessageBox,
     QPlainTextEdit, QPushButton, QSlider, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
-from . import actions, config as cfg, ipc
+from . import actions, config as cfg, i18n, ipc
+from .i18n import _
 
-POSITIONS = {"tl": "in alto a sinistra", "tr": "in alto a destra",
-             "bl": "in basso a sinistra", "br": "in basso a destra"}
-CHORD_NAMES = {"top": "i due in alto", "bottom": "i due in basso",
-               "left": "i due a sinistra", "right": "i due a destra"}
-ACCEL_LABELS = [("none", "Nessuna"), ("low", "Bassa"), ("medium", "Media"), ("high", "Alta")]
-MODIFIERS = [("KEY_LEFTCTRL", "Ctrl"), ("KEY_LEFTSHIFT", "Maiusc"),
+POSITIONS = {"tl": "top left", "tr": "top right",
+             "bl": "bottom left", "br": "bottom right"}
+CHORD_NAMES = {"top": "top two", "bottom": "bottom two",
+               "left": "left two", "right": "right two"}
+ACCEL_LABELS = [("none", "None"), ("low", "Low"), ("medium", "Medium"), ("high", "High")]
+MODIFIERS = [("KEY_LEFTCTRL", "Ctrl"), ("KEY_LEFTSHIFT", "Shift"),
              ("KEY_LEFTALT", "Alt"), ("KEY_LEFTMETA", "Super")]
 MODIFIER_KEYS = {"KEY_LEFTCTRL", "KEY_RIGHTCTRL", "KEY_LEFTSHIFT", "KEY_RIGHTSHIFT",
                  "KEY_LEFTALT", "KEY_RIGHTALT", "KEY_LEFTMETA", "KEY_RIGHTMETA"}
@@ -46,7 +48,7 @@ class TrackballView(QWidget):
         self.setMinimumSize(self.SIZE, self.SIZE)
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setAccessibleName("Pulsanti della trackball")
+        self.setAccessibleName(_("Trackball buttons"))
         self.current = "bl"
         self.hover = None
         self.pressed = set()
@@ -185,8 +187,8 @@ class TrackballView(QWidget):
 
 def slot_title(name):
     if name in POSITIONS:
-        return "Pulsante " + POSITIONS[name]
-    return "Pressione insieme: " + CHORD_NAMES[name]
+        return _("Button: {position}").format(position=_(POSITIONS[name]))
+    return _("Pressed together: {buttons}").format(buttons=_(CHORD_NAMES[name]))
 
 
 class KeyCapture(QLineEdit):
@@ -195,7 +197,7 @@ class KeyCapture(QLineEdit):
     def __init__(self):
         super().__init__()
         self.setReadOnly(True)
-        self.setPlaceholderText("Fai clic qui e premi un tasto")
+        self.setPlaceholderText(_("Click here and press a key"))
 
     def event(self, event):
         # Tab and shortcuts must be captured, not used by the window.
@@ -221,16 +223,16 @@ class ActionEditor(QWidget):
         self.box.setContentsMargins(0, 0, 0, 0)
         self.combo = QComboBox()
         self.combo.setMaxVisibleItems(24)
-        self.combo.setAccessibleName("Azione")
+        self.combo.setAccessibleName(_("Action"))
         for category, items in actions.CATALOG:
-            self.combo.addItem(category)
+            self.combo.addItem(_(category))
             row = self.combo.model().item(self.combo.count() - 1)
             row.setFlags(Qt.ItemFlag.NoItemFlags)
             font = row.font()
             font.setBold(True)
             row.setFont(font)
             for label, template in items:
-                self.combo.addItem("   " + label, json.dumps(template))
+                self.combo.addItem("   " + _(label), json.dumps(template))
         self.combo.currentIndexChanged.connect(self._picked)
         self.box.addWidget(self.combo)
         self.details = None
@@ -238,7 +240,7 @@ class ActionEditor(QWidget):
     def load(self, action):
         self.loading = True
         self.action = copy.deepcopy(action)
-        _, template = actions.find(action)
+        template = actions.find(action)[1]
         self.combo.setCurrentIndex(self.combo.findData(json.dumps(template)))
         self._build_details()
         self.loading = False
@@ -269,41 +271,42 @@ class ActionEditor(QWidget):
         if custom_keys:
             self._keys_details(layout)
         elif kind == "keys":
-            self._note(layout, "Invia " + actions.keys_label(self.action["keys"]) + ".")
+            self._note(layout, _("Sends {keys}.").format(
+                keys=actions.keys_label(self.action["keys"])))
         elif kind == "text":
             edit = QPlainTextEdit(self.action["text"])
-            edit.setPlaceholderText("Testo da inserire")
+            edit.setPlaceholderText(_("Text to insert"))
             edit.setMaximumHeight(120)
             edit.textChanged.connect(lambda: self._set("text", edit.toPlainText()))
             layout.addWidget(edit)
-            terminal = QCheckBox("Incolla con Ctrl + Maiusc + V (terminali)")
+            terminal = QCheckBox(_("Paste with Ctrl + Shift + V (terminals)"))
             terminal.setChecked(self.action["terminal"])
             terminal.toggled.connect(lambda on: self._set("terminal", on))
             layout.addWidget(terminal)
-            self._note(layout, "Il testo passa dagli appunti, che poi vengono ripristinati "
-                               "se contenevano testo. È salvato in chiaro: non usarlo per "
-                               "le password.")
+            self._note(layout, _("The text goes through the clipboard, which is then restored "
+                                 "if it held text. It is stored unencrypted: do not use it for "
+                                 "passwords."))
         elif kind in ("command", "open"):
             key = "command" if kind == "command" else "target"
             edit = QLineEdit(self.action[key])
             edit.setPlaceholderText("gnome-calculator" if kind == "command"
-                                    else "https://… oppure ~/Documenti")
+                                    else _("https://… or ~/Documents"))
             edit.textChanged.connect(lambda text: self._set(key, text))
             layout.addWidget(edit)
         elif kind == "drag_lock":
-            self._note(layout, "Il primo clic tiene premuto il pulsante sinistro; "
-                               "il secondo, o un clic sinistro, lo rilascia.")
+            self._note(layout, _("The first click holds the left button down; the second one, "
+                                 "or a left click, releases it."))
         if kind == "ring":
             combo = QComboBox()
             for mode, label in actions.RING_LABELS.items():
-                combo.addItem(label, mode)
+                combo.addItem(_(label), mode)
             combo.setCurrentIndex(combo.findData(self.action["mode"]))
             combo.currentIndexChanged.connect(lambda: self._set("mode", combo.currentData()))
             layout.addWidget(combo)
         if "toggle" in self.action:
             combo = QComboBox()
-            combo.addItem("Solo mentre tengo premuto", False)
-            combo.addItem("Attiva e disattiva a ogni pressione", True)
+            combo.addItem(_("Only while held down"), False)
+            combo.addItem(_("Switch on and off with each press"), True)
             combo.setCurrentIndex(int(self.action["toggle"]))
             combo.currentIndexChanged.connect(lambda: self._set("toggle", combo.currentData()))
             layout.addWidget(combo)
@@ -317,7 +320,7 @@ class ActionEditor(QWidget):
         main = [k for k in keys if k not in dict(MODIFIERS)]
 
         def update():
-            chosen = [k for k, _ in MODIFIERS if boxes[k].isChecked()] + main
+            chosen = [k for k, _label in MODIFIERS if boxes[k].isChecked()] + main
             capture.setText(actions.keys_label(main))
             self._set("keys", chosen)
 
@@ -326,7 +329,7 @@ class ActionEditor(QWidget):
             update()
 
         for name, label in MODIFIERS:
-            box = boxes[name] = QCheckBox(label)
+            box = boxes[name] = QCheckBox(_(label))
             box.setChecked(name in keys)
             box.toggled.connect(update)
             row.addWidget(box)
@@ -335,8 +338,8 @@ class ActionEditor(QWidget):
         capture.captured.connect(on_key)
         layout.addLayout(row)
         layout.addWidget(capture)
-        self._note(layout, "Spunta i modificatori, poi premi il tasto principale. "
-                           "Le lettere seguono la posizione sulla tastiera.")
+        self._note(layout, _("Tick the modifiers, then press the main key. Letters follow "
+                             "their position on the keyboard."))
 
     @staticmethod
     def _note(layout, text):
@@ -440,7 +443,7 @@ class CalibrationDialog(QDialog):
 
     def __init__(self, parent, link):
         super().__init__(parent)
-        self.setWindowTitle("Riconoscimento dei pulsanti")
+        self.setWindowTitle(_("Identify buttons"))
         self.link = link
         self.order = ["tl", "tr", "bl", "br"]
         self.codes = {}
@@ -458,9 +461,10 @@ class CalibrationDialog(QDialog):
         self._ask()
 
     def _ask(self, note=""):
-        position = POSITIONS[self.order[len(self.codes)]]
-        self.label.setText(f"{note}Premi il pulsante <b>{position}</b> "
-                           f"({len(self.codes) + 1} di 4). Esc per annullare.")
+        position = _(POSITIONS[self.order[len(self.codes)]])
+        self.label.setText(note + _("Press the <b>{position}</b> button ({number} of 4). Press "
+                                    "Esc to cancel.").format(
+            position=position, number=len(self.codes) + 1))
         self.link.send("learn")
 
     def _message(self, message):
@@ -468,7 +472,7 @@ class CalibrationDialog(QDialog):
             return
         code = str(message["code"])
         if code in self.codes:
-            self._ask("Questo pulsante è già stato riconosciuto. ")
+            self._ask(_("This button has already been identified. "))
             return
         self.codes[code] = self.order[len(self.codes)]
         if len(self.codes) == 4:
@@ -490,6 +494,7 @@ class Window(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Expertball")
+        self.qt_translator = None
         self.status = {}
         self.connected = False
         self.recent = []
@@ -501,6 +506,7 @@ class Window(QMainWindow):
         except (cfg.ConfigError, OSError) as exc:
             load_error = str(exc)
             self.config = cfg.default_config()
+        self._apply_language()
         self.save_timer = QTimer(self)
         self.save_timer.setSingleShot(True)
         self.save_timer.setInterval(250)
@@ -513,9 +519,10 @@ class Window(QMainWindow):
         self._reload_profiles()
         if load_error:
             QTimer.singleShot(0, lambda: QMessageBox.warning(
-                self, "Configurazione non leggibile",
-                f"{load_error}\n\nSono mostrati i valori predefiniti. Il file resta "
-                f"com'è finché non modifichi un'impostazione:\n{cfg.config_path()}"))
+                self, _("Cannot read the configuration"),
+                _("{error}\n\nThe defaults are shown. The file stays as it is until you change "
+                  "a setting:\n{path}").format(
+                    error=load_error, path=cfg.config_path())))
 
     @property
     def profile(self):
@@ -527,16 +534,16 @@ class Window(QMainWindow):
         self.setCentralWidget(root)
         outer = QVBoxLayout(root)
         bar = QHBoxLayout()
-        bar.addWidget(QLabel("Impostazioni per"))
+        bar.addWidget(QLabel(_("Settings for")))
         self.profiles = QComboBox()
         self.profiles.setMinimumWidth(240)
-        self.profiles.setAccessibleName("Profilo")
+        self.profiles.setAccessibleName(_("Profile"))
         self.profiles.currentIndexChanged.connect(self._profile_picked)
         bar.addWidget(self.profiles)
-        add = QPushButton("Aggiungi applicazione…")
+        add = QPushButton(_("Add application…"))
         add.clicked.connect(self._add_profile)
         bar.addWidget(add)
-        self.remove = QPushButton("Rimuovi")
+        self.remove = QPushButton(_("Remove"))
         self.remove.clicked.connect(self._remove_profile)
         bar.addWidget(self.remove)
         bar.addStretch()
@@ -546,12 +553,12 @@ class Window(QMainWindow):
         self.view = TrackballView()
         self.view.selected.connect(self._select_slot)
         middle.addWidget(self.view, 3)
-        tabs = QTabWidget()
+        tabs = self.tabs = QTabWidget()
         tabs.setMinimumWidth(400)
-        tabs.addTab(self._buttons_tab(), "Pulsanti")
-        tabs.addTab(self._pointer_tab(), "Puntatore")
-        tabs.addTab(self._ring_tab(), "Ghiera")
-        tabs.addTab(self._general_tab(), "Generale")
+        tabs.addTab(self._buttons_tab(), _("Buttons"))
+        tabs.addTab(self._pointer_tab(), _("Pointer"))
+        tabs.addTab(self._ring_tab(), _("Ring"))
+        tabs.addTab(self._general_tab(), _("General"))
         middle.addWidget(tabs, 3)
         outer.addLayout(middle, 1)
 
@@ -576,8 +583,8 @@ class Window(QMainWindow):
         self.editor.changed.connect(self._action_changed)
         layout.addWidget(self.editor)
         layout.addStretch()
-        hint = QLabel("Scegli un pulsante nel disegno. I cerchi «1+2» assegnano un'azione "
-                      "alla pressione di due pulsanti insieme.")
+        hint = QLabel(_("Choose a button in the picture. The “1+2” circles assign an action to "
+                        "two buttons pressed together."))
         hint.setWordWrap(True)
         layout.addWidget(hint)
         return page
@@ -585,20 +592,21 @@ class Window(QMainWindow):
     def _pointer_tab(self):
         page = QWidget()
         form = QFormLayout(page)
-        self.speed = ValueSlider(0.1, 5, 20, lambda v: f"{v:.2f}×", "Velocità del puntatore")
+        self.speed = ValueSlider(0.1, 5, 20, lambda v: f"{v:.2f}×",
+                                 _("Pointer speed"))
         self.speed.changed.connect(lambda v: self._change("pointer", "speed", v))
-        form.addRow("Velocità", self.speed)
+        form.addRow(_("Speed"), self.speed)
         self.accel = QComboBox()
         for value, label in ACCEL_LABELS:
-            self.accel.addItem(label, value)
+            self.accel.addItem(_(label), value)
         self.accel.currentIndexChanged.connect(
             lambda: self._change("pointer", "accel", self.accel.currentData()))
-        form.addRow("Accelerazione", self.accel)
-        self.slow = ValueSlider(0.05, 1, 100, lambda v: f"{v:.0%}", "Velocità ridotta")
+        form.addRow(_("Acceleration"), self.accel)
+        self.slow = ValueSlider(0.05, 1, 100, lambda v: f"{v:.0%}", _("Reduced speed"))
         self.slow.changed.connect(lambda v: self._change("pointer", "slow_factor", v))
-        form.addRow("«Puntatore lento»", self.slow)
-        note = QLabel("Questi valori si aggiungono a quelli del desktop. Per usare solo questa "
-                      "accelerazione, disattiva quella nelle impostazioni del mouse.")
+        form.addRow(_("“Slow pointer”"), self.slow)
+        note = QLabel(_("These settings add to the desktop's own. To use only this "
+                        "acceleration, turn off the one in your mouse settings."))
         note.setWordWrap(True)
         form.addRow(note)
         return page
@@ -608,18 +616,19 @@ class Window(QMainWindow):
         form = QFormLayout(page)
         self.ring_mode = QComboBox()
         for value, label in actions.RING_LABELS.items():
-            self.ring_mode.addItem(label, value)
+            self.ring_mode.addItem(_(label), value)
         self.ring_mode.currentIndexChanged.connect(
             lambda: self._change("ring", "mode", self.ring_mode.currentData()))
-        form.addRow("Funzione", self.ring_mode)
-        self.ring_speed = ValueSlider(0.1, 10, 10, lambda v: f"{v:.1f}×", "Velocità della ghiera")
+        form.addRow(_("Function"), self.ring_mode)
+        self.ring_speed = ValueSlider(0.1, 10, 10, lambda v: f"{v:.1f}×",
+                                      _("Ring speed"))
         self.ring_speed.changed.connect(lambda v: self._change("ring", "speed", v))
-        form.addRow("Velocità", self.ring_speed)
-        self.inertia = ValueSlider(0, 100, 1, lambda v: f"{v:.0f}%" if v else "Disattivata",
-                                   "Inerzia")
+        form.addRow(_("Speed"), self.ring_speed)
+        self.inertia = ValueSlider(0, 100, 1, lambda v: f"{v:.0f}%" if v else _("Off"),
+                                   _("Inertia"))
         self.inertia.changed.connect(lambda v: self._change("ring", "inertia", v))
-        form.addRow("Inerzia", self.inertia)
-        self.invert = QCheckBox("Inverti la direzione di scorrimento")
+        form.addRow(_("Inertia"), self.inertia)
+        self.invert = QCheckBox(_("Reverse the scrolling direction"))
         self.invert.toggled.connect(lambda on: self._change("ring", "invert", on))
         form.addRow(self.invert)
         return page
@@ -627,21 +636,28 @@ class Window(QMainWindow):
     def _general_tab(self):
         page = QWidget()
         form = QFormLayout(page)
+        self.language = QComboBox()
+        for code, name in i18n.LANGUAGES.items():
+            self.language.addItem(name, code)
+        self.language.setCurrentIndex(self.language.findData(self.config["language"]))
+        self.language.currentIndexChanged.connect(self._language_picked)
+        # Both names, so that it can be found from either language.
+        form.addRow("Language / Lingua", self.language)
         self.chord_ms = QSpinBox()
         self.chord_ms.setRange(10, 300)
         self.chord_ms.setSuffix(" ms")
         self.chord_ms.valueChanged.connect(self._chord_changed)
-        form.addRow("Tempo per la pressione doppia", self.chord_ms)
-        self.calibrate = QPushButton("Riconosci i pulsanti…")
+        form.addRow(_("Two-button press window"), self.chord_ms)
+        self.calibrate = QPushButton(_("Identify buttons…"))
         self.calibrate.clicked.connect(self._calibrate)
-        form.addRow("Se i pulsanti sono scambiati", self.calibrate)
+        form.addRow(_("If the buttons are mixed up"), self.calibrate)
         row = QHBoxLayout()
-        for label, slot in (("Importa…", self._import), ("Esporta…", self._export),
-                            ("Ripristina…", self._reset)):
+        for label, slot in ((_("Import…"), self._import), (_("Export…"), self._export),
+                            (_("Reset…"), self._reset)):
             button = QPushButton(label)
             button.clicked.connect(slot)
             row.addWidget(button)
-        form.addRow("Configurazione", row)
+        form.addRow(_("Configuration"), row)
         return page
 
     # --- state to widgets ----------------------------------------------------
@@ -649,8 +665,8 @@ class Window(QMainWindow):
         self.index = min(self.index, len(self.config["profiles"]) - 1)
         self.profiles.blockSignals(True)
         self.profiles.clear()
-        for profile in self.config["profiles"]:
-            self.profiles.addItem(profile["name"])
+        for index, profile in enumerate(self.config["profiles"]):
+            self.profiles.addItem(profile["name"] if index else _("All applications"))
         self.profiles.setCurrentIndex(self.index)
         self.profiles.blockSignals(False)
         self._show_profile()
@@ -707,7 +723,7 @@ class Window(QMainWindow):
         try:
             cfg.save(self.config)
         except (cfg.ConfigError, OSError) as exc:
-            QMessageBox.critical(self, "Salvataggio non riuscito", str(exc))
+            QMessageBox.critical(self, _("Could not save"), str(exc))
             return
         self.link.send("reload")
 
@@ -715,6 +731,35 @@ class Window(QMainWindow):
         if self.save_timer.isActive():
             self.save()
         super().closeEvent(event)
+
+    def _language_picked(self):
+        self.config["language"] = self.language.currentData()
+        self.save()
+        # Not now: rebuilding destroys the combo box that is emitting this signal.
+        QTimer.singleShot(0, self._rebuild)
+
+    def _apply_language(self):
+        """Translate our texts and, where Qt's own catalogue is installed, the
+        standard buttons of its dialogs."""
+        language = self.config["language"]
+        i18n.set_language(language)
+        app = QApplication.instance()
+        if self.qt_translator:
+            app.removeTranslator(self.qt_translator)
+            self.qt_translator = None
+        translator = QTranslator(self)
+        folder = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
+        if language != "en" and translator.load("qtbase_" + language, folder):
+            app.installTranslator(translator)
+            self.qt_translator = translator
+
+    def _rebuild(self):
+        tab = self.tabs.currentIndex()
+        self._apply_language()
+        self._build()
+        self.tabs.setCurrentIndex(tab)
+        self._reload_profiles()
+        self._show_status()
 
     def _profile_picked(self, index):
         if index >= 0:
@@ -724,14 +769,13 @@ class Window(QMainWindow):
     def _add_profile(self):
         if self.connected and not self.status.get("app_tracking"):
             QMessageBox.information(
-                self, "Profili per applicazione",
-                "In questa sessione non è possibile sapere quale finestra è attiva, quindi "
-                "i profili per applicazione non si attiveranno.\n\n"
-                "Funzionano su X11, Sway e Hyprland.")
+                self, _("Application profiles"),
+                _("This session offers no way to know which window is active, so application "
+                  "profiles will not switch on.\n\nThey work on X11, Sway and Hyprland."))
         name, ok = QInputDialog.getItem(
-            self, "Aggiungi applicazione",
-            "Applicazione (scegli tra quelle usate di recente o scrivi la classe della "
-            "finestra; * vale per qualsiasi testo):", self.recent, 0, True)
+            self, _("Add application"),
+            _("Application (choose a recently used one or type the window class; * matches any "
+              "text):"), self.recent, 0, True)
         name = name.strip()
         if not ok or not name:
             return
@@ -747,8 +791,9 @@ class Window(QMainWindow):
         self.save()
 
     def _remove_profile(self):
-        answer = QMessageBox.question(self, "Rimuovi profilo",
-                                      f"Rimuovere le impostazioni per «{self.profile['name']}»?")
+        answer = QMessageBox.question(self, _("Remove profile"),
+                                      _("Remove the settings for “{name}”?").format(
+                                          name=self.profile["name"]))
         if answer == QMessageBox.StandardButton.Yes:
             del self.config["profiles"][self.index]
             self.index = 0
@@ -762,36 +807,38 @@ class Window(QMainWindow):
             self.save()
 
     def _import(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Importa", "", "JSON (*.json)")
+        path = QFileDialog.getOpenFileName(self, _("Import"), "", "JSON (*.json)")[0]
         if not path:
             return
         try:
             loaded = cfg.load(path)
         except (cfg.ConfigError, OSError) as exc:
-            QMessageBox.critical(self, "Importazione non riuscita", str(exc))
+            QMessageBox.critical(self, _("Could not import"), str(exc))
             return
         answer = QMessageBox.question(
-            self, "Importa", "Sostituire la configurazione attuale?\n\nUna configurazione può "
-            "contenere comandi da eseguire: importa solo file di cui ti fidi.")
+            self, _("Import"), _("Replace the current configuration?\n\nA configuration can "
+                               "contain commands to run: only import files you trust."))
         if answer == QMessageBox.StandardButton.Yes:
             self._replace(loaded)
 
     def _export(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Esporta", "expertball.json", "JSON (*.json)")
+        path = QFileDialog.getSaveFileName(
+            self, _("Export"), "expertball.json", "JSON (*.json)")[0]
         if path:
             try:
                 cfg.save(self.config, path)
             except OSError as exc:
-                QMessageBox.critical(self, "Esportazione non riuscita", str(exc))
+                QMessageBox.critical(self, _("Could not export"), str(exc))
 
     def _reset(self):
         answer = QMessageBox.question(
-            self, "Ripristina", "Tornare alle impostazioni predefinite? Verranno eliminati "
-            "anche i profili delle applicazioni.")
+            self, _("Reset"), _("Go back to the default settings? Application profiles will "
+                                  "be deleted too."))
         if answer == QMessageBox.StandardButton.Yes:
             self._replace(cfg.default_config())
 
     def _replace(self, config):
+        config["language"] = self.config["language"]    # a preference of the person
         self.config = config
         self.index = 0
         self._reload_profiles()
@@ -826,21 +873,22 @@ class Window(QMainWindow):
         status = self.status
         ready = self.connected and bool(status.get("devices")) and not status.get("paused")
         self.calibrate.setEnabled(ready)
-        self.service.setText("Avvia il servizio" if not self.connected
-                             else "Riprendi" if status.get("paused") else "Sospendi")
+        self.service.setText(_("Start service") if not self.connected
+                             else _("Resume") if status.get("paused") else _("Pause"))
         if not self.connected:
-            text = "Il servizio non è in esecuzione: le impostazioni non hanno effetto."
+            text = _("The service is not running: settings have no effect.")
         elif status.get("config_error"):
-            text = "Configurazione ignorata dal servizio: " + status["config_error"]
+            text = _("The service ignored the configuration: {error}").format(
+                error=status["config_error"])
         elif status.get("paused"):
-            text = "Sospeso: la trackball usa il comportamento standard."
+            text = _("Paused: the trackball is using its standard behaviour.")
         elif status.get("devices"):
-            text = "Collegato: " + ", ".join(status["devices"])
+            text = _("Connected: {devices}").format(devices=", ".join(status["devices"]))
         elif status.get("no_permission"):
-            text = ("Trackball trovata, ma senza permesso di lettura. Installa le regole udev "
-                    "(install.sh) e ricollega il dispositivo.")
+            text = (_("Trackball found, but without permission to read it. Install the udev "
+                      "rules (install.sh) and reconnect the device."))
         else:
-            text = "Nessun Expert Mouse trovato: collegalo o accoppialo via Bluetooth."
+            text = _("No Expert Mouse found: plug it in or pair it over Bluetooth.")
         self.state.setText(text)
 
     def _service_clicked(self):
@@ -858,10 +906,10 @@ class Window(QMainWindow):
             self.service.setEnabled(True)
             if process.poll() not in (None, 0) and not self.connected:
                 QMessageBox.critical(
-                    self, "Servizio non avviato",
-                    "Il servizio si è chiuso subito. Di solito manca l'accesso a /dev/uinput: "
-                    "esegui install.sh, poi esci e rientra nella sessione.\n\n"
-                    "Per i dettagli esegui «expertball daemon» in un terminale.")
+                    self, _("Service not started"),
+                    _("The service stopped right away. Usually it cannot access /dev/uinput: "
+                      "run install.sh, then log out and back in.\n\nFor details, run "
+                      "“expertball daemon” in a terminal."))
         QTimer.singleShot(1500, check)
 
 
